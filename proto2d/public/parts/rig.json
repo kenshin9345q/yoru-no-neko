@@ -1,0 +1,198 @@
+{
+  "version": 2,
+  "_note": "pivot=画像内の回転支点(px)。mount=胴画像内でそのパーツの支点を置く位置(px)。order=重ね順（奥→手前）。limits=回転の上限(度)、コードで必ず抑える。手で直してよい。split_parts.py は既存値を上書きしない（--reset-rig で作り直し）",
+  "parts": {
+    "head": {
+      "w": 280,
+      "h": 394,
+      "pivot": [
+        158.0,
+        304.0
+      ],
+      "pivot_auto": [
+        158.0,
+        304.0
+      ]
+    },
+    "head_smile": {
+      "w": 280,
+      "h": 398,
+      "pivot": [
+        158.0,
+        305.0
+      ],
+      "pivot_auto": [
+        158.5,
+        307.0
+      ]
+    },
+    "body": {
+      "w": 313,
+      "h": 211,
+      "pivot": [
+        156.0,
+        206.0
+      ],
+      "pivot_auto": [
+        156.0,
+        206.0
+      ]
+    },
+    "pose_goron_small": {
+      "w": 382,
+      "h": 399,
+      "pivot": [
+        190.5,
+        394.0
+      ],
+      "pivot_auto": [
+        190.5,
+        394.0
+      ]
+    },
+    "leg_front": {
+      "w": 134,
+      "h": 306,
+      "pivot": [
+        74.0,
+        53.3
+      ],
+      "pivot_auto": [
+        74.0,
+        53.3
+      ],
+      "end_radius": 49.1
+    },
+    "leg_back": {
+      "w": 139,
+      "h": 311,
+      "pivot": [
+        78.3,
+        54.9
+      ],
+      "pivot_auto": [
+        78.3,
+        54.9
+      ],
+      "end_radius": 50.5
+    },
+    "tail": {
+      "w": 145,
+      "h": 322,
+      "pivot": [
+        37.1,
+        284.3
+      ],
+      "pivot_auto": [
+        37.1,
+        284.3
+      ],
+      "end_radius": 32.9
+    },
+    "leg_front_paw": {
+      "w": 149,
+      "h": 309,
+      "pivot": [
+        86.5,
+        55.3
+      ],
+      "pivot_auto": [
+        86.5,
+        55.3
+      ],
+      "end_radius": 50.8
+    },
+    "pose_goron": {
+      "w": 1137,
+      "h": 1173,
+      "pivot": [
+        568.0,
+        1168.0
+      ],
+      "pivot_auto": [
+        568.0,
+        1168.0
+      ]
+    }
+  },
+  "mount": {
+    "head": [
+      62.0,
+      52.0
+    ],
+    "leg_front_far": [
+      98.0,
+      148.0
+    ],
+    "leg_front_near": [
+      72.0,
+      155.0
+    ],
+    "leg_back_far": [
+      258.0,
+      142.0
+    ],
+    "leg_back_near": [
+      236.0,
+      150.0
+    ],
+    "tail": [
+      262.0,
+      82.0
+    ]
+  },
+  "pose": {
+    "head": {
+      "scale": 0.95,
+      "rot": 0
+    },
+    "leg_front": {
+      "scale": 0.72,
+      "rot": 0
+    },
+    "leg_back": {
+      "scale": 0.72,
+      "rot": 0
+    },
+    "tail": {
+      "scale": 0.95,
+      "rot": 0
+    },
+    "pose_goron": {
+      "scale": 0.38,
+      "rot": 0
+    }
+  },
+  "order": [
+    "tail",
+    "leg_back_far",
+    "leg_front_far",
+    "leg_back_near",
+    "leg_front_near",
+    "body",
+    "head"
+  ],
+  "limits": {
+    "leg_front": [
+      -20,
+      35
+    ],
+    "leg_back": [
+      -20,
+      20
+    ],
+    "head": [
+      -12,
+      20
+    ],
+    "tail": [
+      -25,
+      25
+    ],
+    "root": [
+      -6,
+      6
+    ]
+  },
+  "scale": 0.9
+}

@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>夜の猫 — 茶トラのリグ</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #151a2c; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: manipulation; }
+  #menu {
+    position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom));
+    display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 0 12px;
+  }
+  #menu button {
+    font: 13px/1 -apple-system, "Hiragino Sans", sans-serif; color: #d9def0;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 999px; padding: 8px 14px; cursor: pointer;
+  }
+  #menu button:active { background: rgba(255,255,255,0.18); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="menu">
+  <button data-act="walk">歩く</button>
+  <button data-act="lookup">見上げる</button>
+  <button data-act="roll">ごろん</button>
+  <button data-act="push">魚を押し込む</button>
+  <button data-act="freeze">固まる</button>
+</div>
+<script>
+(() => {
+  'use strict';
+  const DEBUG = /[?&]debug=1/.test(location.search); // 支点と端の円を表示（文字は出さない）
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const NAMES = ['head', 'head_smile', 'body', 'leg_front', 'leg_back', 'tail', 'leg_front_paw', 'pose_goron'];
+  const img = {};
+  let rig = null;
+  let W = 0, H = 0, DPR = 1;
+
+  const TAU = Math.PI * 2;
+  const DEG = Math.PI / 180;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  const easeOut = (x) => { x = clamp(x, 0, 1); return 1 - (1 - x) ** 3; };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  // 0→1→0 の山（in秒で上がり、out秒で下がる）
+  const env = (t, dur, tin, tout) => smooth(t / tin) * smooth((dur - t) / tout);
+
+  // 別絵への差し替えを紛れさせる「つぶれ」（縦に縮めて横に広げる）。0.12秒、真ん中で差し替える
+  const SQUASH = 0.12;
+  const squashAmt = (t) => (t <= 0 || t >= SQUASH) ? 0 : Math.sin(Math.PI * t / SQUASH);
+
+  // 足は支点を少しずらす動き（持ち上げ）も、端の円が胴からはみ出さない量に抑える（px、胴画像の座標）
+  const LEG_SLIDE = 6;
+  // 頭のずらしの上限（px）。胸の房が胴から離れない量
+  const HEAD_SLIDE = 10;
+
+  function loadImage(src) {
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  }
+  // 奥側の足用に暗くした版を作る（色を重ねるだけで線は足さない）
+  function darker(src, amount) {
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d');
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(20,16,40,${amount})`;
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  }
+  window.addEventListener('resize', resize);
+
+  // ---------- 状態 ----------
+  const S = {
+    clock: 0,          // 猫の時間（固まる間は進まない）
+    real: 0,           // 経過時間（固まる解除の判定用）
+    x: null,           // 胴の中心のx（画面px）
+    face: 1,           // 1=左向き（素材の向き） -1=右向き
+    act: null,         // 実行中の動き
+    frozenUntil: 0,
+    nextBlink: 2.5, blinkEnd: 0,
+  };
+
+  // ---------- 動き ----------
+  // 角度はすべて「度」。正＝時計回り（左向きの猫では足先が前へ、鼻先が上へ）。描画時に rig.limits で必ず抑える
+  const ACTS = {
+    walk: {
+      start(a) {
+        const L = W * 0.18, R = W * 0.82, x0 = S.x;
+        a.segs = [];
+        const go = (to) => {
+          const from = a.segs.length ? a.segs[a.segs.length - 1].to : x0;
+          const dir = to > from ? -1 : 1; // 右へ進む=右向き(-1)
+          a.segs.push({ type: 'turn', to: from, face: dir });
+          a.segs.push({ type: 'move', from, to });
+        };
+        go(R); go(L); go(x0);
+        a.segs.push({ type: 'turn', to: x0, face: 1 });
+        a.seg = 0; a.segT = 0; a.phase = 0;
+      },
+      update(a, dt, p) {
+        const speed = Math.max(90, W * 0.16);
+        const stride = 120 * p.k; // 1歩の長さ（猫の大きさに比例）
+        const seg = a.segs[a.seg];
+        if (!seg) return true;
+        a.segT += dt;
+        let moving = 0;
+        if (seg.type === 'turn') {
+          const dur = seg.face === S.face ? 0 : 0.28;
+          if (dur === 0 || a.segT >= dur) { S.face = seg.face; a.seg++; a.segT = 0; }
+          else {
+            const u = a.segT / dur; // 横幅を0にして裏返す
+            p.flipSX = Math.abs(Math.cos(Math.PI * u)) * (u < 0.5 ? S.face : seg.face);
+          }
+        } else {
+          const len = Math.abs(seg.to - seg.from);
+          const dur = len / speed;
+          const u = clamp(a.segT / dur, 0, 1);
+          S.x = lerp(seg.from, seg.to, u);
+          a.phase += (speed * dt) / stride * Math.PI;
+          // 歩き始めと止まりぎわは振りを小さく
+          moving = smooth(a.segT / 0.25) * smooth((dur - a.segT) / 0.25);
+          if (u >= 1) { a.seg++; a.segT = 0; }
+        }
+        const s = Math.sin(a.phase), A = 18 * moving;   // 前足・後ろ足とも ±18°（上限内）
+        p.leg.front_near.rot += A * s;
+        p.leg.back_far.rot += A * s;
+        p.leg.front_far.rot -= A * s;
+        p.leg.back_near.rot -= A * s;
+        // 前へ振っている足は少し持ち上げる（支点を上へ。下へは動かさない）
+        p.leg.front_near.dy -= 5 * moving * Math.max(0, s);
+        p.leg.back_far.dy -= 5 * moving * Math.max(0, s);
+        p.leg.front_far.dy -= 5 * moving * Math.max(0, -s);
+        p.leg.back_near.dy -= 5 * moving * Math.max(0, -s);
+        p.lift += 4 * moving * Math.abs(Math.cos(a.phase));
+        p.head.rot += 2.5 * moving * Math.sin(a.phase * 2);
+        p.head.dy += 2 * moving * Math.abs(Math.sin(a.phase));
+        p.tail.rot -= 8 * moving;
+        return false;
+      },
+    },
+    lookup: {
+      dur: 3.4,
+      update(a, dt, p) {
+        const w = env(a.t, this.dur, 0.45, 0.6);
+        p.head.rot += 20 * w;        // 鼻先を上へ（上限 20°）
+        p.head.dx += 4 * w;
+        p.head.dy -= 4 * w;
+        p.rootRot -= 2 * w;          // 胸を少し起こす
+        p.tail.rot -= 6 * w;
+        return a.t >= this.dur;
+      },
+    },
+    // ごろん：紙人形では回さず、全身の別絵 pose_goron に差し替える。差し替えは 0.12秒のつぶれの真ん中
+    roll: {
+      dur: 3.6,
+      update(a, dt, p) {
+        const t = a.t, d = this.dur;
+        const sIn = squashAmt(t), sOut = squashAmt(t - (d - SQUASH));
+        p.squash = Math.max(sIn, sOut);
+        p.goron = t >= SQUASH / 2 && t < d - SQUASH / 2;
+        // 別絵の間：全体をごく小さく揺らす（しっぽ先の揺れの代わり）
+        const hold = smooth((t - SQUASH) / 0.5) * smooth((d - SQUASH - t) / 0.5);
+        p.goronSway = hold * (1.4 * Math.sin(TAU * t / 2.4) + 0.5 * Math.sin(t * 3.7));
+        return t >= d;
+      },
+    },
+    // 魚を押し込む：手前の前足を肉球の見える差分に差し替えて、上限内（35°まで）で押す。
+    // 差し替えは押し始めの一瞬（動きが一番速いところ）、戻りも動いている途中で戻す
+    push: {
+      dur: 3 * 1.2 + 0.5,
+      update(a, dt, p) {
+        const t = a.t;
+        const w = env(t, this.dur, 0.3, 0.4);
+        const tt = t - 0.2;
+        const cyc = 1.2;                    // 1回 = 手前の足→奥の足
+        const i = Math.floor(tt / cyc), f = (tt % cyc) / cyc;
+        // 1回の押し：素早く出して（出だしが一番速い）、少し止めて、ゆっくり戻す
+        const stroke = (u) => (u <= 0 || u >= 1) ? 0
+          : u < 0.3 ? easeOut(u / 0.3) : u < 0.45 ? 1 : 1 - smooth((u - 0.45) / 0.55);
+        if (tt > 0 && i < 3) {
+          const un = f * 2, uf = f * 2 - 1;
+          const near = stroke(un), far = stroke(uf);
+          p.leg.front_near.rot += 35 * near; p.leg.front_near.dy -= 5 * near;
+          p.leg.front_far.rot += 35 * far;   p.leg.front_far.dy -= 5 * far;
+          p.head.dx -= 3 * (near + far);
+          if (un > 0 && un < 1 && (un < 0.45 || near > 0.3)) p.paw = true;
+        }
+        p.head.rot -= 9 * w;                // 前のめり
+        p.head.dx -= 6 * w; p.head.dy += 4 * w;
+        p.rootRot -= 4 * w;
+        p.tail.rot += 6 * w * Math.sin(t * 9);
+        return t >= this.dur;
+      },
+    },
+  };
+
+  function startAct(name) {
+    if (S.real < S.frozenUntil) return;
+    if (name === 'freeze') { S.frozenUntil = S.real + 1.5; return; }
+    if (S.act) return; // 動きの途中で別の動きに切り替えない（ポーズが跳ぶのを避ける）
+    const a = { name, t: 0 };
+    if (ACTS[name].start) ACTS[name].start(a);
+    S.act = a;
+  }
+  document.getElementById('menu').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) startAct(b.dataset.act);
+  });
+
+  // ---------- ポーズ ----------
+  function basePose(k) {
+    const leg = () => ({ rot: 0, dy: 0 });
+    return {
+      k, lift: 0, rootRot: 0, flipSX: null, smile: false, paw: false,
+      goron: false, squash: 0, goronSway: 0,
+      breath: 0,
+      head: { rot: 0, dx: 0, dy: 0 },
+      tail: { rot: 0 },
+      leg: { front_near: leg(), front_far: leg(), back_near: leg(), back_far: leg() },
+    };
+  }
+
+  function idle(p, t) {
+    const b = Math.sin(TAU * t / 3.2);
+    p.breath = b;
+    p.head.dy -= 1.6 * b;
+    p.head.rot += 1.5 * Math.sin(t * 0.7);
+    p.tail.rot += 9 * Math.sin(TAU * t / 2.8) + 3 * Math.sin(t * 1.9);
+  }
+
+  // ---------- 描画 ----------
+  const lim = (kind, v) => { const L = rig.limits[kind]; return L ? clamp(v, L[0], L[1]) : v; };
+  const last = { pts: {} }; // 確認用：直近に描いた各パーツの角度と、支点の画面上の位置（キャンバス画素）
+  const mark = (key, x, y) => { const q = ctx.getTransform().transformPoint(new DOMPoint(x, y)); last.pts[key] = [q.x, q.y]; };
+
+  function drawPart(name, ox, oy, rot, sc, src) {
+    const part = rig.parts[name];
+    const im = src || img[name];
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(rot * DEG);
+    ctx.scale(sc, sc);
+    ctx.drawImage(im, -part.pivot[0], -part.pivot[1]);
+    if (DEBUG) {
+      ctx.strokeStyle = '#3f6'; ctx.lineWidth = 1.5 / sc;
+      if (part.end_radius) { ctx.beginPath(); ctx.arc(0, 0, part.end_radius, 0, TAU); ctx.stroke(); }
+      ctx.fillStyle = '#3f6'; ctx.beginPath(); ctx.arc(0, 0, 5 / sc, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawRoom(floorY) {
+    ctx.fillStyle = '#1b2036';
+    ctx.fillRect(0, 0, W, H);
+    // 窓あかり（ぼんやりした月明かり）
+    const g = ctx.createRadialGradient(W * 0.22, floorY * 0.35, 10, W * 0.22, floorY * 0.35, Math.max(W, H) * 0.55);
+    g.addColorStop(0, 'rgba(120,140,200,0.16)');
+    g.addColorStop(1, 'rgba(120,140,200,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // 床
+    ctx.fillStyle = '#141829';
+    ctx.fillRect(0, floorY, W, H - floorY);
+    ctx.fillStyle = 'rgba(160,170,220,0.14)';
+    ctx.fillRect(0, floorY, W, 2);
+    // 棚とトースター（簡単な図形）
+    const u = Math.min(W, H) / 900;
+    const sx = W * 0.86, shelfY = floorY - 300 * u;
+    ctx.fillStyle = '#232945';
+    ctx.fillRect(sx - 150 * u, shelfY, 300 * u, floorY - shelfY);
+    ctx.fillStyle = '#2b3254';
+    ctx.fillRect(sx - 160 * u, shelfY - 10 * u, 320 * u, 12 * u);
+    const tw = 130 * u, th = 80 * u, tx = sx - tw / 2, ty = shelfY - 10 * u - th;
+    ctx.fillStyle = '#4a5275';
+    roundRect(tx, ty, tw, th, 18 * u); ctx.fill();
+    ctx.fillStyle = '#2a304c';
+    roundRect(tx + 24 * u, ty + 8 * u, tw - 48 * u, 7 * u, 3 * u); ctx.fill();
+    roundRect(tx + 24 * u, ty + 20 * u, tw - 48 * u, 7 * u, 3 * u); ctx.fill();
+    ctx.fillStyle = '#6a7398';
+    roundRect(tx + tw - 10 * u, ty + 30 * u, 16 * u, 10 * u, 3 * u); ctx.fill();
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function shadow(floorY, rx, k, lift) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(S.x, floorY + 2, rx * k * (1 - Math.min(0.5, lift / 200)), 12 * k, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // つぶれ：床の上の1点（S.x, floorY）を中心に、縦に縮めて横に広げる
+  function applySquash(p, floorY) {
+    if (!p.squash) return;
+    ctx.translate(S.x, floorY);
+    ctx.scale(1 + 0.10 * p.squash, 1 - 0.14 * p.squash);
+    ctx.translate(-S.x, -floorY);
+  }
+
+  // ごろんの全身別絵。呼吸（微小な拡縮）と、全体のごく小さな揺れを続ける
+  function drawGoron(p, floorY) {
+    const G = rig.parts.pose_goron, P = rig.pose.pose_goron;
+    const k = p.k * P.scale;
+    shadow(floorY, G.w * 0.40 * P.scale, p.k, 0);
+    ctx.save();
+    applySquash(p, floorY);
+    ctx.translate(S.x, floorY + 4 * p.k);
+    ctx.scale(S.face * k, k);
+    ctx.rotate(((P.rot || 0) + p.goronSway) * DEG);
+    const bsy = 1 + 0.016 * p.breath, bsx = 1 - 0.006 * p.breath;
+    ctx.scale(bsx, bsy);
+    ctx.drawImage(img.pose_goron, -G.pivot[0], -G.pivot[1]);
+    ctx.restore();
+    last.goron = { sway: p.goronSway };
+  }
+
+  function drawCat(p, floorY) {
+    if (p.goron) { drawGoron(p, floorY); return; }
+    const B = rig.parts.body, M = rig.mount, P = rig.pose;
+    const bw = B.w, bh = B.h, cx = bw / 2, cy = bh / 2;
+    const k = p.k;
+    // 足の先（いちばん低い点）を床に合わせる
+    const lf = rig.parts.leg_front, lb = rig.parts.leg_back;
+    const feet = Math.max(
+      M.leg_front_near[1] + (lf.h - lf.pivot[1] - 6) * P.leg_front.scale,
+      M.leg_back_near[1] + (lb.h - lb.pivot[1] - 6) * P.leg_back.scale) - cy;
+    const rootY = floorY - feet * k - p.lift;
+    const sx = (p.flipSX != null ? p.flipSX : S.face);
+
+    shadow(floorY, bw * 0.62, k, p.lift);
+
+    ctx.save();
+    applySquash(p, floorY);
+    ctx.translate(S.x, rootY);
+    ctx.scale(sx * k, k);
+    const rootRot = lim('root', p.rootRot);
+    ctx.rotate(rootRot * DEG);
+    last.root = rootRot;
+    // 以降は胴画像の中心を原点にした座標
+    const bsy = 1 + 0.018 * p.breath, bsx = 1 - 0.006 * p.breath;
+    const atBody = (m) => [(m[0] - cx) * bsx, (bh + (m[1] - bh) * bsy) - cy];
+    const legAt = (m) => [m[0] - cx, m[1] - cy];
+
+    const drawItem = {
+      tail() {
+        const m = atBody(M.tail);
+        const rot = lim('tail', P.tail.rot + p.tail.rot);
+        last.tail = rot; mark('tail', m[0], m[1]);
+        drawPart('tail', m[0], m[1], rot, P.tail.scale);
+      },
+      body() {
+        // 胴（呼吸で上下に少し伸縮。下端を固定）
+        ctx.save();
+        ctx.translate(0, bh - cy);
+        ctx.scale(bsx, bsy);
+        ctx.drawImage(img.body, -cx, -bh);
+        ctx.restore();
+      },
+      head() {
+        const m = atBody(M.head);
+        const blink = S.clock < S.blinkEnd;
+        const name = (p.smile || blink) ? 'head_smile' : 'head';
+        const rot = lim('head', P.head.rot + p.head.rot);
+        last.head = rot; mark('head', m[0], m[1]);
+        drawPart(name, m[0] + clamp(p.head.dx, -HEAD_SLIDE, HEAD_SLIDE), m[1] + clamp(p.head.dy, -HEAD_SLIDE, HEAD_SLIDE),
+          rot, P.head.scale);
+      },
+    };
+    const drawLeg = (key) => {               // key: 'leg_front_near' など
+      const kind = key.startsWith('leg_front') ? 'leg_front' : 'leg_back';
+      const st = p.leg[key.slice(4)];
+      const far = key.endsWith('_far');
+      let name = kind;
+      if (key === 'leg_front_near' && p.paw) name = 'leg_front_paw';
+      const src = far ? img[name + '_dark'] : img[name];
+      const m = legAt(M[key]);
+      const rot = lim(kind, P[kind].rot + st.rot);
+      last[key] = rot; last[key + '_img'] = name; mark(key, m[0], m[1]);
+      drawPart(name, m[0], m[1] + clamp(st.dy, -LEG_SLIDE, 0), rot, P[kind].scale, src);
+    };
+    // 重ね順は rig.order（奥→手前）。通常の動きの最中は変えない
+    for (const item of rig.order) {
+      if (item.startsWith('leg_')) drawLeg(item); else drawItem[item]();
+    }
+    if (DEBUG) {
+      ctx.fillStyle = '#f63';
+      for (const key in M) { const m = legAt(M[key]); ctx.beginPath(); ctx.arc(m[0], m[1], 4, 0, TAU); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+
+  // ---------- ループ ----------
+  // 1コマ進める。realDt=実時間、固まっている間は猫の時間(S.clock)だけ止める
+  function tick(realDt) {
+    S.real += realDt;
+    const dt = S.real < S.frozenUntil ? 0 : realDt;
+    S.clock += dt;
+
+    const floorY = H * 0.74;
+    const k = rig.scale * Math.min(W / 1100, H / 900);
+    if (W > 0 && (S.x == null || !S.act)) S.x = S.x == null ? W * 0.45 : clamp(S.x, W * 0.15, W * 0.85);
+
+    const p = basePose(k);
+    idle(p, S.clock);
+    if (S.act) {
+      S.act.t += dt;
+      const done = ACTS[S.act.name].update(S.act, dt, p);
+      if (done) S.act = null;
+    }
+    // まばたき（2〜5秒ごと）
+    if (S.clock >= S.nextBlink) {
+      S.blinkEnd = S.clock + 0.14;
+      S.nextBlink = S.clock + 2 + Math.random() * 3;
+    }
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+    drawRoom(floorY);
+    drawCat(p, floorY);
+    last.goronShown = p.goron; last.squash = p.squash;
+  }
+
+  let lastT = performance.now() / 1000;
+  let manual = false; // 確認用 step() を使ったら自動ループを止める
+  function frame() {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, now - lastT); lastT = now;
+    if (!manual) tick(dt);
+    requestAnimationFrame(frame);
+  }
+
+  async function boot() {
+    resize();
+    rig = await (await fetch('parts/rig.json', { cache: 'no-store' })).json();
+    const list = await Promise.all(NAMES.map((n) => loadImage(`parts/${n}.png`)));
+    NAMES.forEach((n, i) => { img[n] = list[i]; });
+    for (const n of ['leg_front', 'leg_back', 'leg_front_paw']) img[n + '_dark'] = darker(img[n], 0.32);
+    // 確認用：__proto2d.step(秒) で時間を手動で進めて描く。last に直近の角度
+    window.__proto2d = { S, startAct, rig, last,
+      step(sec) { manual = true; for (let t = 0; t < sec - 1e-9; t += 1 / 60) tick(Math.min(1 / 60, sec - t)); } };
+    requestAnimationFrame(frame);
+  }
+  boot().catch((e) => console.error('proto2d boot failed', e));
+})();
+</script>
+</body>
+</html>

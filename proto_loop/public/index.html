@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>夜の猫 一晩</title>
+<style>
+  :root { --ink: #3a2a22; --paper: #f6eedd; --sel: #ffcf70; }
+  html, body { margin: 0; height: 100%; background: #0b0d18; overflow: hidden; }
+  body { font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif; -webkit-user-select: none; user-select: none; }
+  #stage { position: absolute; left: 0; top: 0; width: 1536px; height: 1024px; transform-origin: 0 0; overflow: hidden; }
+  #cv { position: absolute; left: 0; top: 0; width: 1536px; height: 1024px; display: block; }
+  .ui { position: absolute; inset: 0; pointer-events: none; }
+  .ui > * { pointer-events: auto; }
+  .hidden { display: none !important; }
+  button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .pill {
+    font-size: 32px; color: var(--ink); background: var(--paper); border: 4px solid var(--ink);
+    border-radius: 999px; padding: 12px 30px; box-shadow: 0 5px 0 rgba(0,0,0,.35); white-space: nowrap;
+  }
+  .pill:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+  .pill:disabled { opacity: .45; cursor: default; transform: none; }
+
+  /* 寝る前 */
+  #bookBtn {
+    position: absolute; left: 28px; top: 28px; width: 92px; height: 92px; border-radius: 50%;
+    background: var(--paper); border: 4px solid var(--ink); box-shadow: 0 5px 0 rgba(0,0,0,.35);
+    display: flex; align-items: center; justify-content: center; padding: 0;
+  }
+  #panel { position: absolute; left: 0; right: 0; bottom: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; }
+  #panel > * { pointer-events: auto; }
+  #rumor {
+    width: 760px; height: 66px; box-sizing: border-box; font-size: 30px; font-family: inherit; color: var(--ink);
+    background: rgba(246,238,221,.95); border: 4px solid var(--ink); border-radius: 18px; padding: 0 22px; outline: none;
+    -webkit-user-select: text; user-select: text;
+  }
+  #rumor::placeholder { color: rgba(58,42,34,.45); }
+  #row { display: flex; align-items: center; gap: 18px; }
+  .prop {
+    width: 148px; height: 84px; box-sizing: border-box; border-radius: 20px; border: 4px solid var(--ink);
+    background: rgba(246,238,221,.85); padding: 8px 12px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 5px 0 rgba(0,0,0,.35); transition: transform .12s;
+  }
+  .prop img { max-width: 100%; max-height: 100%; pointer-events: none; }
+  .prop.sel { background: var(--sel); transform: translateY(-6px); }
+  #sleep { margin-left: 16px; }
+
+  /* 夜 */
+  #moonbar { position: absolute; left: 0; right: 0; top: 0; height: 40px; pointer-events: none; }
+  #moontrack { position: absolute; left: 40px; right: 40px; top: 19px; height: 3px; border-radius: 2px; background: rgba(255,240,200,.30); }
+  #moon { position: absolute; top: 7px; left: 40px; width: 26px; height: 26px; border-radius: 50%; background: #ffe7a0; box-shadow: 0 0 14px rgba(255,231,160,.85); }
+  #shutter {
+    position: absolute; right: 64px; bottom: 64px; width: 168px; height: 168px; border-radius: 50%; padding: 0;
+    border: 10px solid var(--paper); background: radial-gradient(circle, var(--paper) 0 52%, rgba(0,0,0,.28) 54%);
+    box-shadow: 0 6px 0 rgba(0,0,0,.4);
+  }
+  #shutter:active { transform: scale(.94); }
+  #shutter.empty { opacity: .3; }
+  #dots { position: absolute; right: 64px; bottom: 250px; width: 168px; display: flex; justify-content: center; gap: 9px; pointer-events: none; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--paper); background: var(--paper); }
+  .dot.used { background: transparent; opacity: .4; }
+  #toMorning { position: absolute; right: 262px; bottom: 112px; }
+
+  /* 朝 */
+  #thumbs { position: absolute; left: 36px; bottom: 40px; display: flex; gap: 14px; align-items: flex-end; }
+  .thumb {
+    width: 180px; height: 120px; border: 4px solid var(--paper); border-radius: 6px; cursor: pointer;
+    box-shadow: 0 5px 0 rgba(0,0,0,.35); transition: transform .12s; display: block;
+  }
+  .thumb.sel { border-color: #ff9f2e; transform: translateY(-12px); }
+  #record { position: absolute; right: 30px; bottom: 122px; }
+  #again { position: absolute; right: 30px; bottom: 40px; }
+
+  #cardview { background: rgba(10,12,24,.72); }
+  #cardimg { position: absolute; left: 438px; top: 56px; width: 660px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  #cardview .btns { position: absolute; left: 0; right: 0; top: 670px; display: flex; justify-content: center; gap: 28px; }
+
+  /* 記録帳 */
+  #book { background: rgba(10,12,24,.92); }
+  #bookgrid {
+    position: absolute; left: 70px; right: 70px; top: 50px; bottom: 140px; overflow-y: auto;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; align-content: start;
+  }
+  #bookgrid img { width: 100%; display: block; cursor: pointer; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+  #bookClose { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); }
+  #bigcard { position: absolute; inset: 0; background: rgba(5,6,12,.85); display: flex; align-items: center; justify-content: center; }
+  #bigcard img { max-height: 900px; max-width: 1100px; }
+
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #fade { position: absolute; inset: 0; background: #05060c; opacity: 0; pointer-events: none; }
+  #fade.block { pointer-events: auto; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv" width="1536" height="1024"></canvas>
+
+  <div id="ui-evening" class="ui hidden">
+    <button id="bookBtn" aria-label="記録帳">
+      <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">
+        <path d="M8 15c8-5 16-5 24 1v36c-8-6-16-6-24-1z M56 15c-8-5-16-5-24 1v36c8-6 16-6 24-1z"
+          fill="#fff8e8" stroke="#3a2a22" stroke-width="4" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <div id="panel">
+      <input id="rumor" type="text" maxlength="40" placeholder="夜中に、この子は…" autocomplete="off" enterkeyhint="done">
+      <div id="row">
+        <button class="prop" data-prop="fish" aria-label="魚"><img src="art/props/fish.png" alt=""></button>
+        <button class="prop" data-prop="blanket" aria-label="毛布"><img src="art/props/blanket.png" alt=""></button>
+        <button class="prop" data-prop="yarn" aria-label="毛糸玉"><img src="art/props/yarn.png" alt=""></button>
+        <button id="sleep" class="pill" disabled>おやすみ</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ui-night" class="ui hidden">
+    <div id="moonbar"><div id="moontrack"></div><div id="moon"></div></div>
+    <div id="dots"></div>
+    <button id="shutter" aria-label="撮る"></button>
+    <button id="toMorning" class="pill hidden">朝へ</button>
+  </div>
+
+  <div id="ui-morning" class="ui hidden">
+    <div id="thumbs"></div>
+    <button id="record" class="pill">記録する</button>
+    <button id="again" class="pill">もう一晩</button>
+  </div>
+
+  <div id="cardview" class="ui hidden">
+    <img id="cardimg" alt="">
+    <div class="btns"><button id="dl" class="pill">保存</button><button id="again2" class="pill">もう一晩</button></div>
+  </div>
+
+  <div id="book" class="ui hidden">
+    <div id="bookgrid"></div>
+    <button id="bookClose" class="pill">とじる</button>
+    <div id="bigcard" class="hidden"><img alt=""></div>
+  </div>
+
+  <div id="flash"></div>
+  <div id="fade"></div>
+</div>
+<script src="rumor.js"></script>
+<script>
+(() => {
+  'use strict';
+  const DEBUG = /[?&]debug=1/.test(location.search); // 支点と端の円を表示
+  const SW = 1536, SH = 1024;      // 論理解像度（固定ステージ）
+  const FLOOR = 812;               // 猫と小道具が立つ床の線（背景の壁と床の境は y≈680）
+  const CAT_K = 0.5;               // 猫の大きさ（proto2d の k に相当）
+  const NIGHT_LEN = 50;            // 夜の長さ（秒）
+  const MAX_SHOTS = 6;
+  const PAW = 92;                  // 胴の中心から、押す前足の届く先までの距離（px）
+  const PROP_POS = { fish: 700, blanket: 760, yarn: 900 };
+  const PROP_DEF = {
+    fish: { s: 0.42 }, blanket: { s: 0.52 }, plate_fish: { s: 0.42 },
+    yarn: { s: 0.42, pivot: [66.5, 65], r: 62 },   // 玉の中心と半径（yarn.png 内の px）
+  };
+
+  const $ = (q) => document.querySelector(q);
+  const stage = $('#stage'), cv = $('#cv'), ctx = cv.getContext('2d');
+  const CAT_NAMES = ['head', 'head_smile', 'body', 'leg_front', 'leg_back', 'tail', 'leg_front_paw', 'pose_goron'];
+  const img = {};
+  const bg = {};
+  let rig = null;
+
+  const TAU = Math.PI * 2;
+  const DEG = Math.PI / 180;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  const easeOut = (x) => { x = clamp(x, 0, 1); return 1 - (1 - x) ** 3; };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const env = (t, dur, tin, tout) => smooth(t / tin) * smooth((dur - t) / tout);
+
+  // ---- proto2d v2 から流用（継ぎ目の規則：重ね順・支点・回転上限・ごろん差し替え・つぶれ） ----
+  const SQUASH = 0.12;
+  const squashAmt = (t) => (t <= 0 || t >= SQUASH) ? 0 : Math.sin(Math.PI * t / SQUASH);
+  const LEG_SLIDE = 6;
+  const HEAD_SLIDE = 10;
+
+  function loadImage(src) {
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; });
+  }
+  function darker(src, amount) {
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d');
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(20,16,40,${amount})`;
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  function fit() {
+    const s = Math.min(window.innerWidth / SW, window.innerHeight / SH);
+    const ox = (window.innerWidth - SW * s) / 2, oy = (window.innerHeight - SH * s) / 2;
+    stage.style.transform = `translate(${ox}px,${oy}px) scale(${s})`;
+  }
+  window.addEventListener('resize', fit);
+
+  // 背景：同じ部屋の絵に色を重ねるだけ（寝る前＝電気がついている／夜＝そのまま＋月明かり／朝＝暖色）
+  function tinted(mode) {
+    const c = document.createElement('canvas'); c.width = SW; c.height = SH;
+    const g = c.getContext('2d');
+    g.drawImage(img.bg, 0, 0, SW, SH);
+    if (mode === 'evening') {
+      g.globalCompositeOperation = 'soft-light';
+      g.fillStyle = 'rgba(255,190,110,0.85)'; g.fillRect(0, 0, SW, SH);
+      g.globalCompositeOperation = 'screen';
+      g.fillStyle = 'rgba(70,52,30,0.55)'; g.fillRect(0, 0, SW, SH);
+      g.globalCompositeOperation = 'source-over';
+      const lg = g.createRadialGradient(SW * 0.5, 80, 20, SW * 0.5, 80, 950);
+      lg.addColorStop(0, 'rgba(255,214,150,0.30)'); lg.addColorStop(1, 'rgba(255,214,150,0)');
+      g.fillStyle = lg; g.fillRect(0, 0, SW, SH);
+    } else if (mode === 'night') {
+      const mg = g.createRadialGradient(240, 220, 10, 360, 460, 780);
+      mg.addColorStop(0, 'rgba(170,200,255,0.16)'); mg.addColorStop(1, 'rgba(170,200,255,0)');
+      g.fillStyle = mg; g.fillRect(0, 0, SW, SH);
+      const vg = g.createRadialGradient(SW / 2, SH * 0.55, 300, SW / 2, SH * 0.55, 1000);
+      vg.addColorStop(0, 'rgba(4,6,16,0)'); vg.addColorStop(1, 'rgba(4,6,16,0.45)');
+      g.fillStyle = vg; g.fillRect(0, 0, SW, SH);
+    } else if (mode === 'morning') {
+      g.globalCompositeOperation = 'soft-light';
+      g.fillStyle = 'rgba(255,215,160,1)'; g.fillRect(0, 0, SW, SH);
+      g.globalCompositeOperation = 'screen';
+      g.fillStyle = 'rgba(190,150,100,0.55)'; g.fillRect(0, 0, SW, SH);
+      g.globalCompositeOperation = 'source-over';
+      const wg = g.createRadialGradient(360, 300, 20, 360, 300, 900);
+      wg.addColorStop(0, 'rgba(255,248,220,0.38)'); wg.addColorStop(1, 'rgba(255,248,220,0)');
+      g.fillStyle = wg; g.fillRect(0, 0, SW, SH);
+    }
+    return c;
+  }
+
+  // ---------- 状態 ----------
+  const S = { clock: 0, x: 300, face: -1, nextBlink: 2.5, blinkEnd: 0 };  // face: 1=左向き（素材の向き）
+  const N = {                          // 一晩の状態
+    t: 0, seq: [], i: 0, cur: null, lastStep: null, ended: false,
+    props: [], tweens: [], shots: [], sel: -1,
+    propId: null, rumor: '', match: null, evId: null, card: null,
+  };
+  let scene = 'loading';
+  let selProp = null;
+
+  // ---------- 動き（proto2d v2 の ACTS をステップ化。角度は度、描画時に rig.limits で抑える） ----------
+  const St = {
+    wait: (dur, o = {}) => ({ kind: 'wait', dur, ...o }),
+    walk: (x, o = {}) => ({ kind: 'walk', x, ...o }),
+    face: (face, o = {}) => ({ kind: 'walk', x: null, face, ...o }),
+    lookup: (dur, o = {}) => ({ kind: 'lookup', dur, ...o }),
+    roll: (dur, o = {}) => ({ kind: 'roll', dur, ...o }),
+    push: (cycles, o = {}) => ({ kind: 'push', cycles, dur: cycles * 1.2 + 0.5, ...o }),
+    freeze: (dur, o = {}) => ({ kind: 'freeze', dur, ...o }),
+  };
+
+  const ACT = {
+    wait: { update(a) { a.u = a.t / a.st.dur; return a.t >= a.st.dur; } },
+    walk: {
+      start(a) {
+        const st = a.st, from = S.x;
+        a.segs = [];
+        if (st.x != null && Math.abs(st.x - from) > 1) {
+          const dir = st.x > from ? -1 : 1; // 右へ進む=右向き(-1)
+          a.segs.push({ type: 'turn', face: dir });
+          a.segs.push({ type: 'move', from, to: st.x });
+        }
+        if (st.face != null) a.segs.push({ type: 'turn', face: st.face });
+        a.seg = 0; a.segT = 0; a.phase = 0; a.u = 0;
+      },
+      update(a, dt, p) {
+        const speed = a.st.speed || 150;
+        const stride = 120 * p.k;
+        const seg = a.segs[a.seg];
+        if (!seg) { a.u = 1; return true; }
+        a.segT += dt;
+        let moving = 0;
+        if (seg.type === 'turn') {
+          const dur = seg.face === S.face ? 0 : 0.28;
+          if (dur === 0 || a.segT >= dur) { S.face = seg.face; a.seg++; a.segT = 0; }
+          else {
+            const u = a.segT / dur; // 横幅を0にして裏返す
+            p.flipSX = Math.abs(Math.cos(Math.PI * u)) * (u < 0.5 ? S.face : seg.face);
+          }
+        } else {
+          const len = Math.abs(seg.to - seg.from);
+          const dur = len / speed;
+          const u = clamp(a.segT / dur, 0, 1);
+          S.x = lerp(seg.from, seg.to, u);
+          a.u = u;
+          a.phase += (speed * dt) / stride * Math.PI;
+          moving = smooth(a.segT / 0.25) * smooth((dur - a.segT) / 0.25);
+          if (u >= 1) { a.seg++; a.segT = 0; }
+        }
+        const s = Math.sin(a.phase), A = 18 * moving;
+        p.leg.front_near.rot += A * s;
+        p.leg.back_far.rot += A * s;
+        p.leg.front_far.rot -= A * s;
+        p.leg.back_near.rot -= A * s;
+        p.leg.front_near.dy -= 5 * moving * Math.max(0, s);
+        p.leg.back_far.dy -= 5 * moving * Math.max(0, s);
+        p.leg.front_far.dy -= 5 * moving * Math.max(0, -s);
+        p.leg.back_near.dy -= 5 * moving * Math.max(0, -s);
+        p.lift += 4 * moving * Math.abs(Math.cos(a.phase));
+        p.head.rot += 2.5 * moving * Math.sin(a.phase * 2);
+        p.head.dy += 2 * moving * Math.abs(Math.sin(a.phase));
+        p.tail.rot -= 8 * moving;
+        return false;
+      },
+    },
+    lookup: {
+      update(a, dt, p) {
+        const d = a.st.dur, w = env(a.t, d, 0.45, 0.6);
+        p.head.rot += 20 * w;
+        p.head.dx += 4 * w;
+        p.head.dy -= 4 * w;
+        p.rootRot -= 2 * w;
+        p.tail.rot -= 6 * w;
+        a.u = a.t / d;
+        return a.t >= d;
+      },
+    },
+    // ごろん：全身の別絵 pose_goron に差し替え。差し替えは 0.12秒のつぶれの真ん中
+    roll: {
+      update(a, dt, p) {
+        const t = a.t, d = a.st.dur;
+        const sIn = squashAmt(t), sOut = squashAmt(t - (d - SQUASH));
+        p.squash = Math.max(sIn, sOut);
+        p.goron = t >= SQUASH / 2 && t < d - SQUASH / 2;
+        const hold = smooth((t - SQUASH) / 0.5) * smooth((d - SQUASH - t) / 0.5);
+        p.goronSway = hold * (1.4 * Math.sin(TAU * t / 2.4) + 0.5 * Math.sin(t * 3.7));
+        a.u = t / d;
+        return t >= d;
+      },
+    },
+    // 押し込み：手前の前足を肉球の差分に差し替えて、上限内（35°まで）で押す
+    push: {
+      update(a, dt, p) {
+        const t = a.t, d = a.st.dur, n = a.st.cycles;
+        const w = env(t, d, 0.3, 0.4);
+        const tt = t - 0.2;
+        const cyc = 1.2;
+        const i = Math.floor(tt / cyc), f = (tt % cyc) / cyc;
+        const stroke = (u) => (u <= 0 || u >= 1) ? 0
+          : u < 0.3 ? easeOut(u / 0.3) : u < 0.45 ? 1 : 1 - smooth((u - 0.45) / 0.55);
+        a.near = 0; a.far = 0;
+        if (tt > 0 && i < n) {
+          const un = f * 2, uf = f * 2 - 1;
+          const near = stroke(un), far = stroke(uf);
+          a.near = near; a.far = far;
+          p.leg.front_near.rot += 35 * near; p.leg.front_near.dy -= 5 * near;
+          p.leg.front_far.rot += 35 * far;   p.leg.front_far.dy -= 5 * far;
+          p.head.dx -= 3 * (near + far);
+          if (un > 0 && un < 1 && (un < 0.45 || near > 0.3)) p.paw = true;
+        }
+        // 押し出した量（小道具の移動用）：各ひと押しの「出す」区間だけ進む
+        let prog = 0;
+        for (let j = 0; j < 2 * n; j++) prog += easeOut(clamp((tt - j * 0.6) / 0.18, 0, 1));
+        a.prog = prog / (2 * n);
+        p.head.rot -= 9 * w;
+        p.head.dx -= 6 * w; p.head.dy += 4 * w;
+        p.rootRot -= 4 * w;
+        p.tail.rot += 6 * w * Math.sin(t * 9);
+        a.u = t / d;
+        return t >= d;
+      },
+    },
+    // 固まる：猫の時間（呼吸・しっぽ・まばたき）を止め、少しだけ首をすくめた形で止まる
+    freeze: {
+      update(a, dt, p) {
+        const d = a.st.dur, w = smooth(a.t / 0.08) * smooth((d - a.t) / 0.15);
+        p.head.rot += (a.st.head ?? 8) * w;
+        p.head.dy -= 3 * w;
+        p.rootRot -= 1.5 * w;
+        a.u = a.t / d;
+        return a.t >= d;
+      },
+    },
+  };
+
+  // ---------- 小道具 ----------
+  const propObj = (name, x, extra) => ({ name, x, rot: 0, sx: 1, sy: 1, alpha: 1, ...extra });
+  const halfW = (name) => img[name].width * PROP_DEF[name].s / 2;
+  function rollProp(pr, to, dur) { N.tweens.push({ pr, from: pr.x, to, dur, t: 0, rot0: pr.rot }); }
+  function updateTweens(dt) {
+    for (const tw of N.tweens) {
+      tw.t += dt;
+      const v = clamp(tw.t / tw.dur, 0, 1), u = 1 - (1 - v) * (1 - v);   // ゆっくり止まる
+      tw.pr.x = lerp(tw.from, tw.to, u);
+      const d = PROP_DEF[tw.pr.name];
+      if (d.r) tw.pr.rot = tw.rot0 + (tw.pr.x - tw.from) / (d.r * d.s);  // 転がった距離＝回転
+    }
+    N.tweens = N.tweens.filter((tw) => tw.t < tw.dur);
+  }
+
+  // ---------- 出来事 ----------
+  // key:true のステップの間が「決定的瞬間」（撮ると月のスタンプ）
+  const EV = {
+    yashoku: {
+      start: 260, face: -1,
+      props: () => [propObj('fish', PROP_POS.fish)],
+      stand: (fx) => fx - (PAW + halfW('fish')),
+      seq(P) {
+        const fish = P[0], stand = this.stand;
+        const s = [St.wait(3), St.walk(stand(PROP_POS.fish))];
+        let fx = PROP_POS.fish;
+        for (let k = 0; k < 4; k++) {           // 押して運ぶ：ひと押しごとに魚と猫が同じだけ前へ（前足が魚から離れない）
+          const from = fx, to = fx + 170, cfrom = stand(from);
+          s.push(St.push(2, { key: true, during: (a) => { fish.x = lerp(from, to, a.prog); S.x = cfrom + (fish.x - from); } }));
+          s.push(St.wait(0.5));
+          fx = to;
+        }
+        s.push(St.lookup(3.4));                  // トースターをじっと見る
+        s.push(St.wait(0.6));
+        s.push(St.freeze(0.6, { at: [[0.5, () => { fish.name = 'plate_fish'; }]] }));  // 固まっている間に差し替え
+        s.push(St.lookup(2.6, { key: true }));   // 焼き魚が現れた直後に見上げる
+        s.push(St.push(3));                      // 小皿の前で（食べているつもり）
+        s.push(St.wait(1.0));
+        s.push(St.roll(10, { key: true }));      // 満足してごろん
+        return s;
+      },
+      final(P) { P.length = 0; P.push(propObj('plate_fish', PROP_POS.fish + 680)); return { x: this.stand(PROP_POS.fish + 680), face: 1 }; },
+    },
+    ofuton: {
+      start: 230, face: -1,
+      props: () => [propObj('blanket', PROP_POS.blanket)],
+      seq(P) {
+        const b = P[0], bx = PROP_POS.blanket;
+        return [
+          St.wait(2.5),
+          St.walk(bx - halfW('blanket') - 40),
+          St.push(5, { key: true,                // ふみふみ（押すたびに毛布が少し沈む）
+            during: (a) => { const s = a.near + a.far; b.sy = 1 - 0.06 * s; b.sx = 1 + 0.025 * s; },
+            onEnd: () => { b.sx = 1; b.sy = 1; } }),
+          St.walk(bx, { speed: 90 }),
+          St.face(1), St.wait(0.4), St.face(-1), St.wait(0.6),
+          St.roll(12, { key: true,               // 毛布の上でごろん（長め）、そのまま毛布が寄る
+            during: (a) => { const u = smooth((a.u - 0.3) / 0.5); b.sx = lerp(1, 0.7, u); b.sy = lerp(1, 1.22, u); b.x = lerp(bx, bx + 45, u); } }),
+          St.wait(0.8),
+          St.walk(600, { speed: 120 }),
+          St.lookup(5, { key: true }),           // 起きて月を見上げる
+          St.wait(1),
+          St.lookup(3.4, { key: true }),
+        ];
+      },
+      final(P) { P[0] = propObj('blanket', PROP_POS.blanket + 45, { sx: 0.7, sy: 1.22 }); return { x: 600, face: 1 }; },
+    },
+    keito: {
+      start: 1250, face: 1,
+      props: () => [propObj('yarn', PROP_POS.yarn)],
+      stand: (bx) => bx + PROP_DEF.yarn.r * PROP_DEF.yarn.s + PAW - 10,
+      seq(P) {
+        const y = P[0], stand = this.stand, X = this.stops();
+        const kick = (to, dur) => () => rollProp(y, to, dur);
+        return [
+          St.wait(4),
+          St.walk(stand(PROP_POS.yarn), { speed: 80 }),   // そろそろ近づく
+          St.wait(1.2),
+          St.push(1, { key: true, at: [[0.2, kick(X[0], 2.6)]] }),     // 押した瞬間
+          St.walk(stand(X[0]), { speed: 200, key: true }),            // 転がる玉を追う
+          St.wait(0.6),
+          St.push(1, { key: true, at: [[0.2, kick(X[1], 2.6)]] }),
+          St.walk(stand(X[1]), { speed: 200, key: true }),
+          St.wait(1.0),
+          St.push(1, { key: true, at: [[0.2, kick(X[2], 3.6)]] }),     // 部屋の反対側へ
+          St.face(-1, { key: true }),                                 // 反対を向いて
+          St.freeze(2.2, { key: true, head: 12 }),                    // 見失って固まる
+          St.wait(1.2),
+          St.face(1),
+          St.wait(1.0),
+          St.roll(14),
+        ];
+      },
+      stops() {   // 1回転・1回転・3回転ぶん左へ
+        const turn = TAU * PROP_DEF.yarn.r * PROP_DEF.yarn.s, x0 = PROP_POS.yarn;
+        return [x0 - turn, x0 - 2 * turn, x0 - 5 * turn];
+      },
+      final(P) {
+        const X = this.stops();
+        P[0] = propObj('yarn', X[2], { rot: -5 * TAU });
+        return { x: this.stand(X[1]), face: 1 };
+      },
+    },
+    kimagure: {
+      start: 1150, face: 1,
+      props: (propId) => [propObj(propId, PROP_POS[propId])],
+      seq() {
+        return [
+          St.wait(3),
+          St.walk(430, { speed: 110 }),          // 小道具には触れず窓の前へ
+          St.lookup(4, { key: true }),
+          St.wait(1.5),
+          St.lookup(4, { key: true }),
+          St.wait(2),
+          St.lookup(3.4, { key: true }),
+          St.wait(1),
+          St.roll(12, { key: true }),
+        ];
+      },
+      final() { return { x: 430, face: 1 }; },
+    },
+  };
+
+  function runSeq(dt, p) {
+    for (let guard = 0; guard < 50; guard++) {
+      if (!N.cur) {
+        const st = N.seq[N.i];
+        if (!st) return null;
+        N.cur = { st, t: 0, u: 0, fired: [], near: 0, far: 0, prog: 0 };
+        if (ACT[st.kind].start) ACT[st.kind].start(N.cur);
+        if (st.onStart) st.onStart(N.cur);
+      }
+      const a = N.cur;
+      a.t += dt;
+      const done = ACT[a.st.kind].update(a, dt, p);
+      if (a.st.during) a.st.during(a, p);
+      if (a.st.at) a.st.at.forEach(([u, fn], k) => { if (!a.fired[k] && (a.u >= u || done)) { a.fired[k] = true; fn(a); } });
+      if (done) { if (a.st.onEnd) a.st.onEnd(a); N.cur = null; N.i++; }
+      return a;
+    }
+    return null;
+  }
+
+  // ---------- ポーズ（proto2d v2） ----------
+  function basePose(k) {
+    const leg = () => ({ rot: 0, dy: 0 });
+    return {
+      k, lift: 0, rootRot: 0, flipSX: null, smile: false, paw: false,
+      goron: false, squash: 0, goronSway: 0, breath: 0,
+      head: { rot: 0, dx: 0, dy: 0 },
+      tail: { rot: 0 },
+      leg: { front_near: leg(), front_far: leg(), back_near: leg(), back_far: leg() },
+    };
+  }
+  function idle(p, t) {
+    const b = Math.sin(TAU * t / 3.2);
+    p.breath = b;
+    p.head.dy -= 1.6 * b;
+    p.head.rot += 1.5 * Math.sin(t * 0.7);
+    p.tail.rot += 9 * Math.sin(TAU * t / 2.8) + 3 * Math.sin(t * 1.9);
+  }
+
+  // ---------- 描画 ----------
+  const lim = (kind, v) => { const L = rig.limits[kind]; return L ? clamp(v, L[0], L[1]) : v; };
+  const last = { pts: {} };
+  const mark = (key, x, y) => { const q = ctx.getTransform().transformPoint(new DOMPoint(x, y)); last.pts[key] = [q.x, q.y]; };
+
+  function drawPart(name, ox, oy, rot, sc, src) {
+    const part = rig.parts[name];
+    const im = src || img[name];
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(rot * DEG);
+    ctx.scale(sc, sc);
+    ctx.drawImage(im, -part.pivot[0], -part.pivot[1]);
+    if (DEBUG) {
+      ctx.strokeStyle = '#3f6'; ctx.lineWidth = 1.5 / sc;
+      if (part.end_radius) { ctx.beginPath(); ctx.arc(0, 0, part.end_radius, 0, TAU); ctx.stroke(); }
+      ctx.fillStyle = '#3f6'; ctx.beginPath(); ctx.arc(0, 0, 5 / sc, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function shadow(floorY, rx, k, lift) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(S.x, floorY + 2, rx * k * (1 - Math.min(0.5, lift / 200)), 12 * k, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  function applySquash(p, floorY) {
+    if (!p.squash) return;
+    ctx.translate(S.x, floorY);
+    ctx.scale(1 + 0.10 * p.squash, 1 - 0.14 * p.squash);
+    ctx.translate(-S.x, -floorY);
+  }
+  function drawGoron(p, floorY) {
+    const G = rig.parts.pose_goron, P = rig.pose.pose_goron;
+    const k = p.k * P.scale;
+    shadow(floorY, G.w * 0.40 * P.scale, p.k, 0);
+    ctx.save();
+    applySquash(p, floorY);
+    ctx.translate(S.x, floorY + 4 * p.k);
+    ctx.scale(S.face * k, k);
+    ctx.rotate(((P.rot || 0) + p.goronSway) * DEG);
+    const bsy = 1 + 0.016 * p.breath, bsx = 1 - 0.006 * p.breath;
+    ctx.scale(bsx, bsy);
+    ctx.drawImage(img.pose_goron, -G.pivot[0], -G.pivot[1]);
+    ctx.restore();
+    last.goron = { sway: p.goronSway };
+  }
+  function drawCat(p, floorY) {
+    if (p.goron) { drawGoron(p, floorY); return; }
+    const B = rig.parts.body, M = rig.mount, P = rig.pose;
+    const bw = B.w, bh = B.h, cx = bw / 2, cy = bh / 2;
+    const k = p.k;
+    const lf = rig.parts.leg_front, lb = rig.parts.leg_back;
+    const feet = Math.max(
+      M.leg_front_near[1] + (lf.h - lf.pivot[1] - 6) * P.leg_front.scale,
+      M.leg_back_near[1] + (lb.h - lb.pivot[1] - 6) * P.leg_back.scale) - cy;
+    const rootY = floorY - feet * k - p.lift;
+    const sx = (p.flipSX != null ? p.flipSX : S.face);
+
+    shadow(floorY, bw * 0.62, k, p.lift);
+
+    ctx.save();
+    applySquash(p, floorY);
+    ctx.translate(S.x, rootY);
+    ctx.scale(sx * k, k);
+    const rootRot = lim('root', p.rootRot);
+    ctx.rotate(rootRot * DEG);
+    last.root = rootRot;
+    const bsy = 1 + 0.018 * p.breath, bsx = 1 - 0.006 * p.breath;
+    const atBody = (m) => [(m[0] - cx) * bsx, (bh + (m[1] - bh) * bsy) - cy];
+    const legAt = (m) => [m[0] - cx, m[1] - cy];
+
+    const drawItem = {
+      tail() {
+        const m = atBody(M.tail);
+        const rot = lim('tail', P.tail.rot + p.tail.rot);
+        last.tail = rot; mark('tail', m[0], m[1]);
+        drawPart('tail', m[0], m[1], rot, P.tail.scale);
+      },
+      body() {
+        ctx.save();
+        ctx.translate(0, bh - cy);
+        ctx.scale(bsx, bsy);
+        ctx.drawImage(img.body, -cx, -bh);
+        ctx.restore();
+      },
+      head() {
+        const m = atBody(M.head);
+        const blink = S.clock < S.blinkEnd;
+        const name = (p.smile || blink) ? 'head_smile' : 'head';
+        const rot = lim('head', P.head.rot + p.head.rot);
+        last.head = rot; mark('head', m[0], m[1]);
+        drawPart(name, m[0] + clamp(p.head.dx, -HEAD_SLIDE, HEAD_SLIDE), m[1] + clamp(p.head.dy, -HEAD_SLIDE, HEAD_SLIDE),
+          rot, P.head.scale);
+      },
+    };
+    const drawLeg = (key) => {
+      const kind = key.startsWith('leg_front') ? 'leg_front' : 'leg_back';
+      const st = p.leg[key.slice(4)];
+      const far = key.endsWith('_far');
+      let name = kind;
+      if (key === 'leg_front_near' && p.paw) name = 'leg_front_paw';
+      const src = far ? img[name + '_dark'] : img[name];
+      const m = legAt(M[key]);
+      const rot = lim(kind, P[kind].rot + st.rot);
+      last[key] = rot; last[key + '_img'] = name; mark(key, m[0], m[1]);
+      drawPart(name, m[0], m[1] + clamp(st.dy, -LEG_SLIDE, 0), rot, P[kind].scale, src);
+    };
+    for (const item of rig.order) {            // 重ね順は rig.order（奥→手前）
+      if (item.startsWith('leg_')) drawLeg(item); else drawItem[item]();
+    }
+    ctx.restore();
+  }
+
+  function drawPropShadow(pr) {
+    const d = PROP_DEF[pr.name];
+    const w = d.pivot ? d.r * d.s * 0.95 : halfW(pr.name) * 0.9 * pr.sx;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(pr.x, FLOOR + 6, w, 9, 0, 0, TAU); ctx.fill();
+  }
+  function drawProp(pr) {
+    const d = PROP_DEF[pr.name], im = img[pr.name], s = d.s;
+    ctx.save();
+    ctx.globalAlpha = pr.alpha;
+    if (d.pivot) {           // 毛糸玉：玉の中心で回す
+      const R = d.r * s;
+      ctx.translate(pr.x, FLOOR + 4 - R);
+      ctx.rotate(pr.rot);
+      ctx.scale(s, s);
+      ctx.drawImage(im, -d.pivot[0], -d.pivot[1]);
+    } else {                 // 下端中央を床に置く
+      ctx.translate(pr.x, FLOOR + 6);
+      ctx.scale(s * pr.sx, s * pr.sy);
+      ctx.drawImage(im, -im.width / 2, -im.height);
+    }
+    ctx.restore();
+  }
+
+  function draw(p) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bg[scene] || bg.night, 0, 0);
+    for (const pr of N.props) drawPropShadow(pr);
+    for (const pr of N.props) drawProp(pr);
+    drawCat(p, FLOOR);
+  }
+
+  // ---------- 暗転・フラッシュ ----------
+  const fadeEl = $('#fade'), flashEl = $('#flash');
+  const F = { active: false, t: 0, dur: 0.9, mid: null, fired: false };
+  function transition(mid, dur = 0.9) {
+    if (F.active) return;
+    Object.assign(F, { active: true, t: 0, dur, mid, fired: false });
+    fadeEl.classList.add('block');
+  }
+  const FL = { t: 1 };
+
+  // ---------- 撮る ----------
+  let AC = null;
+  function shutterSound() {
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') AC.resume();
+      const t0 = AC.currentTime;
+      const click = (at, len, vol, freq) => {
+        const n = Math.floor(AC.sampleRate * len);
+        const buf = AC.createBuffer(1, n, AC.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+        const src = AC.createBufferSource(); src.buffer = buf;
+        const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq;
+        const g = AC.createGain(); g.gain.value = vol;
+        src.connect(f).connect(g).connect(AC.destination);
+        src.start(t0 + at);
+      };
+      click(0, 0.035, 0.10, 2500);
+      click(0.07, 0.05, 0.07, 1400);
+    } catch (e) { /* 音が出せなくても撮れる */ }
+  }
+  // 月のスタンプ（UIの印。写真の隅に描く）
+  function drawMoonStamp(g, x, y, r) {
+    g.save();
+    g.fillStyle = 'rgba(16,20,44,0.6)';
+    g.beginPath(); g.arc(x, y, r + 10, 0, TAU); g.fill();
+    const m = document.createElement('canvas');
+    m.width = m.height = Math.ceil(r * 2 + 4);
+    const mg = m.getContext('2d');
+    mg.fillStyle = '#ffe7a0';
+    mg.beginPath(); mg.arc(r + 2, r + 2, r, 0, TAU); mg.fill();
+    mg.globalCompositeOperation = 'destination-out';
+    mg.beginPath(); mg.arc(r + 2 + r * 0.55, r + 2 - r * 0.3, r * 0.85, 0, TAU); mg.fill();
+    g.drawImage(m, x - r - 2, y - r - 2);
+    g.restore();
+  }
+  function shoot() {
+    if (scene !== 'night' || N.ended || F.active || N.shots.length >= MAX_SHOTS) return null;
+    const key = !!(N.lastStep && N.lastStep.st.key);
+    const c = document.createElement('canvas'); c.width = 960; c.height = 640;
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(cv, 0, 0, 960, 640);
+    if (key) drawMoonStamp(g, 960 - 58, 640 - 58, 30);
+    const shot = { canvas: c, key, t: +N.t.toFixed(2), step: N.i, kind: N.lastStep ? N.lastStep.st.kind : null };
+    N.shots.push(shot);
+    FL.t = 0;
+    shutterSound();
+    updateNightUI();
+    return shot;
+  }
+
+  // ---------- カード・記録帳 ----------
+  const FONT = '"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif';
+  function star(g, x, y, ro, ri, n) {
+    g.beginPath();
+    for (let i = 0; i < n * 2; i++) {
+      const r = i % 2 ? ri : ro, a = -Math.PI / 2 + i * Math.PI / n;
+      g.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+    }
+    g.closePath();
+  }
+  function drawUwasaMark(g, x, y, r) {   // 「噂どおり」の印（図形）
+    g.save();
+    g.strokeStyle = '#c8443a'; g.lineWidth = 4;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+    g.fillStyle = '#c8443a'; star(g, x, y, r * 0.62, r * 0.27, 5); g.fill();
+    g.restore();
+  }
+  function makeCard(shot, title, uwasa) {
+    const c = document.createElement('canvas'); c.width = 880; c.height = 760;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f6eedd'; g.fillRect(0, 0, 880, 760);
+    g.strokeStyle = '#3a2a22'; g.lineWidth = 6; g.strokeRect(3, 3, 874, 754);
+    g.drawImage(shot.canvas, 40, 40, 800, 533);
+    g.lineWidth = 4; g.strokeRect(40, 40, 800, 533);
+    g.fillStyle = '#3a2a22'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = 44;
+    const setF = () => { g.font = `bold ${size}px ${FONT}`; };
+    setF();
+    while (g.measureText(title).width > 700 && size > 30) { size -= 2; setF(); }
+    if (g.measureText(title).width <= 700) g.fillText(title, 440, 662);
+    else {                                // 2行に分ける
+      let cut = Math.ceil(title.length / 2);
+      g.fillText(title.slice(0, cut), 440, 640);
+      g.fillText(title.slice(cut), 440, 686);
+    }
+    if (uwasa) drawUwasaMark(g, 826, 716, 24);
+    return c;
+  }
+  const BOOK_KEY = 'yoru_loop_book_v1';
+  let book = [];
+  try { book = JSON.parse(localStorage.getItem(BOOK_KEY) || '[]'); if (!Array.isArray(book)) book = []; } catch (e) { book = []; }
+  function saveBook() {
+    for (let n = book.length; n > 0; n--) {   // 入りきらなければ古いものから外して保存
+      try { localStorage.setItem(BOOK_KEY, JSON.stringify(book.slice(0, n))); return n; } catch (e) { /* 次へ */ }
+    }
+    return 0;
+  }
+  function openBook() {
+    const grid = $('#bookgrid'); grid.innerHTML = '';
+    for (const e of book) {
+      const im = new Image(); im.src = e.img; im.alt = e.title;
+      im.onclick = () => { $('#bigcard img').src = e.img; show('#bigcard', true); };
+      grid.appendChild(im);
+    }
+    show('#book', true);
+  }
+
+  // ---------- 画面 ----------
+  const show = (q, on) => $(q).classList.toggle('hidden', !on);
+  function updateUI() {
+    show('#ui-evening', scene === 'evening');
+    show('#ui-night', scene === 'night');
+    show('#ui-morning', scene === 'morning');
+    if (scene !== 'morning') show('#cardview', false);
+    if (scene !== 'evening') show('#book', false);
+  }
+  function updateNightUI() {
+    const dots = $('#dots'); dots.innerHTML = '';
+    for (let i = 0; i < MAX_SHOTS; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot' + (i < MAX_SHOTS - N.shots.length ? '' : ' used');
+      dots.appendChild(d);
+    }
+    const full = N.shots.length >= MAX_SHOTS;
+    $('#shutter').classList.toggle('empty', full);
+    show('#toMorning', full);
+  }
+  function refreshThumbs() {
+    [...$('#thumbs').children].forEach((c, i) => c.classList.toggle('sel', i === N.sel));
+  }
+
+  function setupEvening() {
+    scene = 'evening';
+    N.props = selProp ? [propObj(selProp, PROP_POS[selProp])] : [];
+    N.seq = []; N.cur = null; N.lastStep = null; N.tweens = [];
+    S.x = 300; S.face = -1;
+    $('#rumor').value = '';
+    updateUI();
+  }
+  function setupNight(propId, rumor, match) {
+    const evId = match.event, ev = EV[evId];
+    Object.assign(N, { propId, rumor, match, evId, t: 0, i: 0, cur: null, lastStep: null, ended: false, tweens: [], shots: [], sel: -1, card: null });
+    N.props = ev.props(propId);
+    N.seq = ev.seq(N.props);
+    S.x = ev.start; S.face = ev.face;
+    scene = 'night';
+    updateUI(); updateNightUI();
+  }
+  function setupMorning() {
+    const ev = EV[N.evId];
+    N.ended = true; N.tweens = []; N.cur = null; N.seq = []; N.lastStep = null;
+    const r = ev.final(N.props);
+    S.x = r.x; S.face = r.face;
+    scene = 'morning';
+    const box = $('#thumbs'); box.innerHTML = '';
+    N.sel = N.shots.length ? Math.max(0, N.shots.findIndex((s) => s.key)) : -1;
+    N.shots.forEach((s, i) => {
+      s.canvas.className = 'thumb';
+      s.canvas.onclick = () => { N.sel = i; refreshThumbs(); };
+      box.appendChild(s.canvas);
+    });
+    refreshThumbs();
+    show('#record', N.shots.length > 0);
+    updateUI();
+  }
+  function cardTitle() { return (N.rumor || '').trim() || YORU_RUMOR.EVENTS[N.evId].title; }
+  function record() {
+    const shot = N.shots[N.sel];
+    if (!shot) return null;
+    const title = cardTitle();
+    const uwasa = N.match.kind === 'same' && N.evId !== 'kimagure';
+    const card = makeCard(shot, title, uwasa);
+    N.card = card;
+    const entry = { img: card.toDataURL('image/jpeg', 0.86), title, ev: N.evId, uwasa, moon: shot.key, ts: Date.now() };
+    book.unshift(entry);
+    saveBook();
+    $('#cardimg').src = entry.img;
+    show('#cardview', true);
+    return entry;
+  }
+  function downloadCard() {
+    if (!N.card) return;
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const a = document.createElement('a');
+    a.href = N.card.toDataURL('image/png');
+    a.download = `yoru_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function goNight() {
+    if (!selProp || F.active) return;
+    const rumor = $('#rumor').value.slice(0, 40);
+    $('#rumor').blur();
+    const prop = selProp;
+    Promise.resolve(matchRumor(rumor, prop)).then((m) => transition(() => setupNight(prop, rumor, m)));
+  }
+  const goMorning = () => transition(() => setupMorning());
+  const again = () => transition(() => setupEvening());
+
+  document.querySelectorAll('.prop').forEach((b) => b.addEventListener('click', () => {
+    selProp = b.dataset.prop;
+    document.querySelectorAll('.prop').forEach((x) => x.classList.toggle('sel', x === b));
+    $('#sleep').disabled = false;
+    N.props = [propObj(selProp, PROP_POS[selProp])];
+  }));
+  $('#sleep').addEventListener('click', goNight);
+  $('#rumor').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) $('#rumor').blur(); });
+  $('#shutter').addEventListener('click', shoot);
+  $('#toMorning').addEventListener('click', () => { if (!N.ended) { N.ended = true; goMorning(); } });
+  $('#record').addEventListener('click', record);
+  $('#again').addEventListener('click', again);
+  $('#again2').addEventListener('click', again);
+  $('#dl').addEventListener('click', downloadCard);
+  $('#bookBtn').addEventListener('click', openBook);
+  $('#bookClose').addEventListener('click', () => show('#book', false));
+  $('#bigcard').addEventListener('click', () => show('#bigcard', false));
+
+  // ---------- ループ ----------
+  function tick(dt) {
+    if (F.active) {
+      F.t += dt;
+      if (!F.fired && F.t >= F.dur) { F.fired = true; F.mid(); }
+      fadeEl.style.opacity = F.t < F.dur ? F.t / F.dur : Math.max(0, 1 - (F.t - F.dur) / F.dur);
+      if (F.t >= F.dur * 2) { F.active = false; fadeEl.style.opacity = 0; fadeEl.classList.remove('block'); }
+    }
+    if (FL.t < 0.12) { FL.t += dt; flashEl.style.opacity = FL.t < 0.12 ? 0.95 * (1 - FL.t / 0.12) : 0; }
+
+    const p = basePose(CAT_K);
+    idle(p, S.clock);
+    let frozen = false;
+    if (scene === 'night' && !N.ended) {
+      N.t += dt;
+      const a = runSeq(dt, p);
+      N.lastStep = a;
+      frozen = !!(a && a.st.kind === 'freeze');
+      updateTweens(dt);
+      $('#moon').style.left = (40 + (1456 - 26) * clamp(N.t / NIGHT_LEN, 0, 1)) + 'px';
+      if (N.t >= NIGHT_LEN) { N.ended = true; goMorning(); }
+    }
+    if (!frozen) S.clock += dt;
+    if (S.clock >= S.nextBlink) {
+      S.blinkEnd = S.clock + 0.14;
+      S.nextBlink = S.clock + 2 + Math.random() * 3;
+    }
+    draw(p);
+    last.goronShown = p.goron; last.squash = p.squash;
+  }
+
+  let lastT = performance.now() / 1000;
+  let manual = false;
+  function frame() {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, now - lastT); lastT = now;
+    if (!manual) tick(dt);
+    requestAnimationFrame(frame);
+  }
+
+  async function boot() {
+    fit();
+    rig = await (await fetch('../rig/parts/rig.json', { cache: 'no-store' })).json();
+    const jobs = [
+      ...CAT_NAMES.map((n) => loadImage(`../rig/parts/${n}.png`).then((i) => { img[n] = i; })),
+      ...Object.keys(PROP_DEF).map((n) => loadImage(`art/props/${n}.png`).then((i) => { img[n] = i; })),
+      loadImage('art/bg_room_night.png').then((i) => { img.bg = i; }),
+    ];
+    await Promise.all(jobs);
+    for (const n of ['leg_front', 'leg_back', 'leg_front_paw']) img[n + '_dark'] = darker(img[n], 0.32);
+    for (const m of ['evening', 'night', 'morning']) bg[m] = tinted(m);
+    setupEvening();
+    // 確認用：step(秒) で時間を手動で進める（自動ループは止まる）。start(propId, rumor, opts) で直接夜を始める
+    window.__loop = {
+      S, N, rig, last, EV,
+      step(sec) { manual = true; for (let t = 0; t < sec - 1e-9; t += 1 / 60) tick(Math.min(1 / 60, sec - t)); return this.state(); },
+      auto() { manual = false; lastT = performance.now() / 1000; },
+      async start(propId, rumor = '', opts) {
+        show('#book', false); show('#cardview', false);
+        selProp = propId;
+        const m = await Promise.resolve(opts ? YORU_RUMOR.localMatch(rumor, propId, opts) : matchRumor(rumor, propId));
+        setupNight(propId, rumor, m);
+        return this.state();
+      },
+      shoot, record, makeCard, morning() { setupMorning(); return this.state(); }, evening() { setupEvening(); },
+      state() {
+        const a = N.lastStep;
+        return { scene, t: +N.t.toFixed(2), ev: N.evId, match: N.match && { kind: N.match.kind, matched: N.match.matched },
+          step: N.i, kind: a ? a.st.kind : null, key: !!(a && a.st.key), shots: N.shots.length, catX: Math.round(S.x),
+          props: N.props.map((p) => ({ name: p.name, x: Math.round(p.x), rot: +p.rot.toFixed(2), sx: +p.sx.toFixed(2) })),
+          seqLen: N.seq.length, book: book.length };
+      },
+      get book() { return book; },
+    };
+    requestAnimationFrame(frame);
+  }
+  boot().catch((e) => console.error('proto_loop boot failed', e));
+})();
+</script>
+</body>
+</html>
